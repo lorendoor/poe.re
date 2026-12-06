@@ -245,9 +245,15 @@ type VendorSettings = {
   selectedGroupId: number
   resultSettings: ResultSettings,
   vendorGroups: VendorGroup[],
-  // How the groups combine. Missing in older profiles, which means AND.
-  groupCondition?: GroupCondition,
+  // How the groups combine, see pages/vendor/vendorTree.ts. Missing in older profiles, which means AND of all groups.
+  vendorTree?: VendorNode,
 };
+
+// A leaf is the index of a group in vendorGroups.
+export interface VendorNode {
+  op: GroupCondition,
+  children: (number | VendorNode)[],
+}
 
 export interface Settings {
   name: string
@@ -366,7 +372,6 @@ export const defaultSettings: Settings = {
     resultSettings: defaultResultSettings,
     selectedGroupId: 0,
     vendorGroups: [{...defaultEmptyVendor}],
-    groupCondition: GroupCondition.AND,
   },
   waystone: {
     resultSettings: defaultResultSettings,

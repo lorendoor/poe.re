@@ -71,7 +71,7 @@ describe("poe2 generateVendorRegex", () => {
     const base: Settings["vendor"] = {
       resultSettings: {customText: "", autoCopy: false, customTextEnabled: false},
       selectedGroupId: 0,
-      groupCondition: GroupCondition.OR,
+      vendorTree: {op: GroupCondition.OR, children: [0, 1]},
       vendorGroups: [],
     };
     const rare = {rare: true, magic: false, normal: false};
@@ -100,14 +100,33 @@ describe("poe2 generateVendorRegex", () => {
       const settings = {
         ...base,
         resultSettings: {customText: "\"^com\"", autoCopy: false, customTextEnabled: true},
+        vendorTree: undefined,
         vendorGroups: [vendorGroup(), vendorGroup({itemType: rare})],
       };
       expect(generateVendorGroupRegex(settings)).toBe(`"y: r" "^com"`);
     });
 
-    test("a missing groupCondition keeps AND", () => {
-      const settings = {...base, groupCondition: undefined, vendorGroups: [vendorGroup({itemType: rare}), vendorGroup({resistances: fire})]};
+    test("a missing tree keeps AND", () => {
+      const settings = {...base, vendorTree: undefined, vendorGroups: [vendorGroup({itemType: rare}), vendorGroup({resistances: fire})]};
       expect(generateVendorGroupRegex(settings)).toBe(`"y: r" "re res"`);
+    });
+
+    test("nested nodes: a AND (b OR c)", () => {
+      const settings = {
+        ...base,
+        vendorTree: {op: GroupCondition.AND, children: [0, {op: GroupCondition.OR, children: [1, 2]}]},
+        vendorGroups: [vendorGroup({itemType: rare}), vendorGroup({resistances: fire}), vendorGroup({resistances: cold})],
+      };
+      expect(generateVendorGroupRegex(settings)).toBe(`"y: r" "re res|ld res"`);
+    });
+
+    test("nested nodes: a OR (b AND c)", () => {
+      const settings = {
+        ...base,
+        vendorTree: {op: GroupCondition.OR, children: [0, {op: GroupCondition.AND, children: [1, 2]}]},
+        vendorGroups: [vendorGroup({itemType: rare}), vendorGroup({resistances: fire}), vendorGroup({resistances: cold})],
+      };
+      expect(generateVendorGroupRegex(settings)).toBe(`"y: r|re res" "y: r|ld res"`);
     });
   });
 });

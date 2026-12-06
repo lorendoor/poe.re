@@ -1,9 +1,9 @@
-import {GroupCondition, Settings, VendorGroup} from "../../settings";
+import {GroupCondition, Settings, VendorGroup, VendorNode} from "../../settings";
+import {getTree} from "./vendorTree";
 
 export function generateVendorGroupRegex(settings: Settings["vendor"]): string {
-  const groups = settings.groupCondition === GroupCondition.OR
-    ? orOfGroups(settings.vendorGroups)
-    : settings.vendorGroups.map((group) => generateVendorRegex(group)).join(" ");
+  const groups = nodeClauses(getTree(settings), settings.vendorGroups)
+    .map((clause) => `"${clause}"`).join(" ");
 
   return [
     groups,
@@ -14,13 +14,17 @@ export function generateVendorGroupRegex(settings: Settings["vendor"]): string {
 
 // The search has no OR between quoted terms, only inside one, so (a AND b) OR (c AND d) is
 // written as its product of sums: "a|c" "a|d" "b|c" "b|d".
-function orOfGroups(groups: VendorGroup[]): string {
-  const clausesPerGroup = groups.map(vendorClauses).filter((clauses) => clauses.length > 0);
-  const clauses = clausesPerGroup.reduce<string[]>(
+function nodeClauses(node: VendorNode, groups: VendorGroup[]): string[] {
+  const perChild = node.children
+    .map((child) => typeof child === "number"
+      ? (groups[child] ? vendorClauses(groups[child]) : [])
+      : nodeClauses(child, groups))
+    .filter((clauses) => clauses.length > 0);
+  if (node.op === GroupCondition.AND) return perChild.flat();
+  return perChild.reduce<string[]>(
     (acc, next) => acc.flatMap((a) => next.map((b) => `${a}|${b}`)),
     [""],
   ).map((clause) => clause.slice(1));
-  return clauses.map((clause) => `"${clause}"`).join(" ");
 }
 
 export function generateVendorRegex(settings: VendorGroup): string {

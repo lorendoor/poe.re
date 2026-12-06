@@ -1,8 +1,9 @@
 import React, {useContext, useEffect, useState} from "react";
 import {loadSettings, saveSettings, setSelectedProfile} from "../../localStorage";
 import {Poe2ProfileContext} from "../../layout/Poe2ProfileContext";
-import {defaultEmptyVendor, defaultSettings, GroupCondition, Settings, VendorGroup} from "../../settings";
+import {defaultEmptyVendor, defaultSettings, GroupCondition, Settings, VendorGroup, VendorNode} from "../../settings";
 import {generateVendorGroupRegex} from "./VendorResult";
+import {addSibling, getTree, nestWith, removeLeaf, toggleOp, TreePath} from "./vendorTree";
 import {getSelectedPropertiesFromObject} from "@shared/core/utils";
 import {Checkbox} from "@shared/components/Checkbox/Checkbox";
 import RegexResultBox from "@shared/components/RegexResultBox/RegexResultBox";
@@ -33,18 +34,22 @@ export function Vendor() {
     setSettings({
       ...settings,
       selectedGroupId: selected,
-      vendorGroups: groups
+      vendorGroups: groups,
+      vendorTree: settings.vendorGroups.length === 1 ? undefined : removeLeaf(getTree(settings), settings.selectedGroupId),
     });
     setSelectedGroup(groups[selected]);
   };
 
-  const addGroup = () => {
+  // Next to the selected group, or, when nested, in a new AND/OR node with it.
+  const addGroup = (nested: boolean) => {
     const groups = settings.vendorGroups.concat([{...defaultEmptyVendor}]);
     const selectedGroup = groups.length - 1;
+    const tree = getTree(settings);
     setSettings({
       ...settings,
       vendorGroups: groups,
       selectedGroupId: selectedGroup,
+      vendorTree: (nested ? nestWith : addSibling)(tree, settings.selectedGroupId, selectedGroup),
     })
     setSelectedGroup(groups[selectedGroup]);
   }
@@ -73,12 +78,12 @@ export function Vendor() {
       selectedGroupId: settings.selectedGroupId,
       resultSettings: settings.resultSettings,
       vendorGroups: updatedGroups,
-      groupCondition: settings.groupCondition,
+      vendorTree: settings.vendorTree,
     }
     const settingsResult: Settings = {...base, vendor: vendor, name: currentProfile};
     saveSettings(settingsResult);
     setSettings(vendor);
-  }, [selectedGroup, settings.groupCondition, favoritePage.isEditingFavorite]);
+  }, [selectedGroup, settings.vendorTree, favoritePage.isEditingFavorite]);
 
   useEffect(() => {
     if (favoritePage.isEditingFavorite) return;
@@ -91,6 +96,41 @@ export function Vendor() {
     setSettings(gs.vendor);
     setSelectedProfile(currentProfile);
   }, [currentProfile, favoritePage.isEditingFavorite]);
+
+  const renderGroup = (i: number) => {
+    const group = settings.vendorGroups[i];
+    if (!group) return null;
+    const selectedProperties = getSelectedPropertiesFromObject(group);
+    const groupText = selectedProperties.map((prop, index) => (
+      <span key={index}> {prop}
+        {index < selectedProperties.length - 1 && (
+          <span className="condition-separator"> {group.condition} </span>
+        )} </span>
+    ));
+    return (
+      <span
+        className={`poe2-or-group${i === settings.selectedGroupId ? " selected" : ""}`}
+        onClick={() => setGroup(i)}
+      >
+        {groupText.length === 0 ? "Select conditions" : groupText}
+      </span>
+    );
+  };
+
+  const renderNode = (node: VendorNode, path: TreePath, nested: boolean): React.ReactNode => {
+    const parts = node.children.map((child, i) => (
+      <React.Fragment key={i}>
+        {i > 0 && (
+          <span className="condition-separator condition-toggle" title="Click to switch between AND and OR"
+                onClick={() => setSettings({...settings, vendorTree: toggleOp(getTree(settings), path)})}>
+            {node.op}
+          </span>
+        )}
+        {typeof child === "number" ? renderGroup(child) : renderNode(child, [...path, i], true)}
+      </React.Fragment>
+    ));
+    return nested ? <span className="poe2-node">({parts})</span> : parts;
+  };
 
   const isEmpty = settings.vendorGroups.length === 1 && getSelectedPropertiesFromObject(settings.vendorGroups[0]).length === 0;
 
@@ -124,28 +164,7 @@ export function Vendor() {
         }}
       />
       <p className="poe2-match-text">
-        {settings.vendorGroups.map((group, i) => {
-          const selectedProperties = getSelectedPropertiesFromObject(group);
-          const groupText = selectedProperties.map((prop, index) => (
-            <span key={index}> {prop}
-              {index < selectedProperties.length - 1 && (
-                <span className="condition-separator"> {group.condition} </span>
-              )} </span>
-          ));
-          return (
-            <React.Fragment key={i}>
-              {i > 0 && <span className="condition-separator">{settings.groupCondition ?? GroupCondition.AND}</span>}
-              <span
-                className={`poe2-or-group${i === settings.selectedGroupId ? " selected" : ""}`}
-                onClick={() => setGroup(i)}
-              >
-                {groupText.length === 0
-                  ? "Select conditions"
-                  : groupText}
-              </span>
-            </React.Fragment>
-          );
-        })}
+        {renderNode(getTree(settings), [], false)}
       </p>
       <div className="poe2-match-buttons">
         {!isEmpty && (<>
@@ -160,24 +179,17 @@ export function Vendor() {
                    onChange={() => setSelectedGroup({...selectedGroup, condition: GroupCondition.AND})}/>
             <label htmlFor="group-and">AND</label>
           </div>
-          {settings.vendorGroups.length > 1 && (<>
-            <span className="poe2-condition-toggle-label">Between groups:</span>
-            <div className="radio-button-modgroup">
-              <input type="radio" id="between-or" name="between-condition"
-                     checked={settings.groupCondition === GroupCondition.OR}
-                     onChange={() => setSettings({...settings, groupCondition: GroupCondition.OR})}/>
-              <label htmlFor="between-or" className="radio-first-ele">OR</label>
-              <input type="radio" id="between-and" name="between-condition"
-                     checked={settings.groupCondition !== GroupCondition.OR}
-                     onChange={() => setSettings({...settings, groupCondition: GroupCondition.AND})}/>
-              <label htmlFor="between-and">AND</label>
-            </div>
-          </>)}
           <a className="source-link" href="#" onClick={(e) => {
             e.preventDefault();
-            addGroup();
+            addGroup(false);
           }}>
             + Add grouping
+          </a>
+          <a className="source-link" href="#" onClick={(e) => {
+            e.preventDefault();
+            addGroup(true);
+          }}>
+            + Add nested grouping
           </a>
           <a className="source-link" href="#" onClick={(e) => {
             e.preventDefault();
