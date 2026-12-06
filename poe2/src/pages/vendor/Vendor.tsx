@@ -73,11 +73,12 @@ export function Vendor() {
       selectedGroupId: settings.selectedGroupId,
       resultSettings: settings.resultSettings,
       vendorGroups: updatedGroups,
+      groupCondition: settings.groupCondition,
     }
     const settingsResult: Settings = {...base, vendor: vendor, name: currentProfile};
     saveSettings(settingsResult);
     setSettings(vendor);
-  }, [selectedGroup, favoritePage.isEditingFavorite]);
+  }, [selectedGroup, settings.groupCondition, favoritePage.isEditingFavorite]);
 
   useEffect(() => {
     if (favoritePage.isEditingFavorite) return;
@@ -133,7 +134,7 @@ export function Vendor() {
           ));
           return (
             <React.Fragment key={i}>
-              {i > 0 && <span className="condition-separator">AND</span>}
+              {i > 0 && <span className="condition-separator">{settings.groupCondition ?? GroupCondition.AND}</span>}
               <span
                 className={`poe2-or-group${i === settings.selectedGroupId ? " selected" : ""}`}
                 onClick={() => setGroup(i)}
@@ -159,6 +160,19 @@ export function Vendor() {
                    onChange={() => setSelectedGroup({...selectedGroup, condition: GroupCondition.AND})}/>
             <label htmlFor="group-and">AND</label>
           </div>
+          {settings.vendorGroups.length > 1 && (<>
+            <span className="poe2-condition-toggle-label">Between groups:</span>
+            <div className="radio-button-modgroup">
+              <input type="radio" id="between-or" name="between-condition"
+                     checked={settings.groupCondition === GroupCondition.OR}
+                     onChange={() => setSettings({...settings, groupCondition: GroupCondition.OR})}/>
+              <label htmlFor="between-or" className="radio-first-ele">OR</label>
+              <input type="radio" id="between-and" name="between-condition"
+                     checked={settings.groupCondition !== GroupCondition.OR}
+                     onChange={() => setSettings({...settings, groupCondition: GroupCondition.AND})}/>
+              <label htmlFor="between-and">AND</label>
+            </div>
+          </>)}
           <a className="source-link" href="#" onClick={(e) => {
             e.preventDefault();
             addGroup();

@@ -1,9 +1,9 @@
 import {GroupCondition, Settings, VendorGroup} from "../../settings";
 
 export function generateVendorGroupRegex(settings: Settings["vendor"]): string {
-  const groups = settings.vendorGroups
-    .map((group) => generateVendorRegex(group))
-    .join(" ");
+  const groups = settings.groupCondition === GroupCondition.OR
+    ? orOfGroups(settings.vendorGroups)
+    : settings.vendorGroups.map((group) => generateVendorRegex(group)).join(" ");
 
   return [
     groups,
@@ -12,7 +12,23 @@ export function generateVendorGroupRegex(settings: Settings["vendor"]): string {
     .join(" ");
 }
 
+// The search has no OR between quoted terms, only inside one, so (a AND b) OR (c AND d) is
+// written as its product of sums: "a|c" "a|d" "b|c" "b|d".
+function orOfGroups(groups: VendorGroup[]): string {
+  const clausesPerGroup = groups.map(vendorClauses).filter((clauses) => clauses.length > 0);
+  const clauses = clausesPerGroup.reduce<string[]>(
+    (acc, next) => acc.flatMap((a) => next.map((b) => `${a}|${b}`)),
+    [""],
+  ).map((clause) => clause.slice(1));
+  return clauses.map((clause) => `"${clause}"`).join(" ");
+}
+
 export function generateVendorRegex(settings: VendorGroup): string {
+  return vendorClauses(settings).map((clause) => `"${clause}"`).join(" ");
+}
+
+// Each clause is one quoted term of the group: an OR group is a single clause, an AND group has one per term.
+function vendorClauses(settings: VendorGroup): string[] {
   const terms = [
     ...itemProperty(settings.itemProperty),
     itemType(settings.itemType),
@@ -22,13 +38,11 @@ export function generateVendorRegex(settings: VendorGroup): string {
     movement(settings.movementSpeed),
     ...itemMods(settings.itemMods),
     itemClass(settings.itemClass),
-  ].filter((e) => e !== null && e !== "")
+  ].filter((e): e is string => e !== null && e !== "")
 
-  if (terms.length === 0) return "";
+  if (terms.length === 0) return [];
 
-  return settings.condition === GroupCondition.OR
-    ? `"${terms.join("|")}"`
-    : terms.map((term) => `"${term}"`).join(" ");
+  return settings.condition === GroupCondition.OR ? [terms.join("|")] : terms;
 }
 
 

@@ -66,6 +66,50 @@ describe("poe2 generateVendorRegex", () => {
     };
     expect(generateVendorGroupRegex(settings)).toBe(`"y: r" "y: m" "^com"`);
   });
+
+  describe("OR between groups", () => {
+    const base: Settings["vendor"] = {
+      resultSettings: {customText: "", autoCopy: false, customTextEnabled: false},
+      selectedGroupId: 0,
+      groupCondition: GroupCondition.OR,
+      vendorGroups: [],
+    };
+    const rare = {rare: true, magic: false, normal: false};
+    const fire = {fire: true, cold: false, lightning: false, chaos: false};
+    const cold = {fire: false, cold: true, lightning: false, chaos: false};
+
+    test("single-term groups become one OR term", () => {
+      const settings = {...base, vendorGroups: [vendorGroup({itemType: rare}), vendorGroup({resistances: fire})]};
+      expect(generateVendorGroupRegex(settings)).toBe(`"y: r|re res"`);
+    });
+
+    test("AND groups are distributed: (a AND b) OR (c AND d)", () => {
+      const settings = {
+        ...base,
+        vendorGroups: [
+          vendorGroup({condition: GroupCondition.AND, itemType: rare, resistances: fire}),
+          vendorGroup({condition: GroupCondition.AND, resistances: cold, itemClass: {...defaultSettings.vendor.vendorGroups[0].itemClass, rings: true}}),
+        ],
+      };
+      expect(generateVendorGroupRegex(settings)).toBe(
+        `"y: r|ld res" "y: r|s: ri" "re res|ld res" "re res|s: ri"`,
+      );
+    });
+
+    test("empty groups are ignored and custom text is still ANDed", () => {
+      const settings = {
+        ...base,
+        resultSettings: {customText: "\"^com\"", autoCopy: false, customTextEnabled: true},
+        vendorGroups: [vendorGroup(), vendorGroup({itemType: rare})],
+      };
+      expect(generateVendorGroupRegex(settings)).toBe(`"y: r" "^com"`);
+    });
+
+    test("a missing groupCondition keeps AND", () => {
+      const settings = {...base, groupCondition: undefined, vendorGroups: [vendorGroup({itemType: rare}), vendorGroup({resistances: fire})]};
+      expect(generateVendorGroupRegex(settings)).toBe(`"y: r" "re res"`);
+    });
+  });
 });
 
 describe("poe2 generateWaystoneRegex", () => {

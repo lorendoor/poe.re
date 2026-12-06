@@ -245,6 +245,8 @@ type VendorSettings = {
   selectedGroupId: number
   resultSettings: ResultSettings,
   vendorGroups: VendorGroup[],
+  // How the groups combine. Missing in older profiles, which means AND.
+  groupCondition?: GroupCondition,
 };
 
 export interface Settings {
@@ -364,6 +366,7 @@ export const defaultSettings: Settings = {
     resultSettings: defaultResultSettings,
     selectedGroupId: 0,
     vendorGroups: [{...defaultEmptyVendor}],
+    groupCondition: GroupCondition.AND,
   },
   waystone: {
     resultSettings: defaultResultSettings,
